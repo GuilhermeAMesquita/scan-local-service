@@ -73,6 +73,31 @@ internal static class ImageProcessingSelfTests
             Cv2.InRange(output,new Scalar(248,248,248),new Scalar(251,251,251),mask);
             Require(Cv2.CountNonZero(mask)>30,"Marca clara foi cortada.");
         });
+        Test("Moldura inclinada da mesa não é confundida com limite do documento", () =>
+        {
+            using var image=WhiteScan();
+            Cv2.Rectangle(image,new Rect(8,8,1084,1384),Scalar.Black,8);
+            // A document/table frame in the interior must survive too.
+            Cv2.Rectangle(image,new Rect(320,340,430,560),Scalar.Black,2);
+            using var rotation=Cv2.GetRotationMatrix2D(new Point2f(550,700),-1.12,1);
+            using var tilted=new Mat();
+            Cv2.WarpAffine(image,tilted,rotation,image.Size(),InterpolationFlags.Linear,BorderTypes.Constant,Scalar.White);
+            var result=ScannerImageProcessing.Process(Png(tilted));
+            Require(result.Changed && result.Width<900 && result.Height<1150,"Moldura do scanner continuou definindo o recorte.");
+            using var output=Cv2.ImDecode(result.Bytes,ImreadModes.Color);
+            Require(ColorCount(output,true)>=ColorCount(tilted,true)*.90,"Assinatura perdida ao remover moldura.");
+        });
+        Test("Linha e marca claras próximas da borda continuam preservadas", () =>
+        {
+            using var image=WhiteScan();
+            Cv2.Rectangle(image,new Rect(8,8,1084,1384),Scalar.Black,8);
+            Cv2.Line(image,new Point(1030,1100),new Point(1070,1110),new Scalar(250,250,250),2);
+            var result=ScannerImageProcessing.Process(Png(image));
+            using var output=Cv2.ImDecode(result.Bytes,ImreadModes.Color);
+            using var mask=new Mat();
+            Cv2.InRange(output,new Scalar(248,248,248),new Scalar(251,251,251),mask);
+            Require(Cv2.CountNonZero(mask)>30,"Marca próxima da borda removida como moldura.");
+        });
         Test("Imagem em branco permanece byte a byte igual", () =>
         {
             using var image=new Mat(900,650,MatType.CV_8UC3,Scalar.White);

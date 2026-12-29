@@ -647,7 +647,7 @@ static byte[] PrepareScannedImage(HttpContext context, byte[] original)
     bool enabled = ScanProcessingSettings.Enabled && !string.Equals(context.Request.Query["autoProcess"], "false", StringComparison.OrdinalIgnoreCase);
     var result = ScannerImageProcessing.Process(original, enabled);
     ScannerDiagnostics.ProcessingMeasured(result);
-    Log($"Ajuste automático | modo={result.Mode} | alterou={result.Changed} | ângulo={result.Angle:F2} | original={result.OriginalWidth}x{result.OriginalHeight} | saída={result.Width}x{result.Height}");
+    Log($"Ajuste automático | reduziuArea={((long)result.Width * result.Height < (long)result.OriginalWidth * result.OriginalHeight)} | modo={result.Mode} | alterou={result.Changed} | ângulo={result.Angle:F2} | original={result.OriginalWidth}x{result.OriginalHeight} | saída={result.Width}x{result.Height}");
     return result.Bytes;
 }
 

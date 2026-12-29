@@ -51,6 +51,19 @@ internal static class ScannerImageProcessing
                 new Point2f((float)(p.X / scale), (float)(p.Y / scale)), rotation)).ToArray();
             crop = PaddedBounds(points, working.Width, working.Height, Math.Max(16, Math.Min(width, height) * .018));
             mode = "bordas-do-documento";
+            // A near-full-frame rectangle can be the scanner bed, not the paper.
+            // Look for content after discarding only long edge-confined frame
+            // components. Never discard a second document or isolated edge mark.
+            if (pages.Count == 1 && pages[0].Size.Width * pages[0].Size.Height > gray.Width * gray.Height * .80)
+            {
+                var content = ContentBounds(working, removeScannerFrame: true);
+                if (content is not null && (content.Value.Width < crop.Value.Width * .97 ||
+                    content.Value.Height < crop.Value.Height * .97))
+                {
+                    crop = content;
+                    mode = "conteudo-sem-moldura-do-scanner";
+                }
+            }
         }
         else
         {
@@ -124,13 +137,14 @@ internal static class ScannerImageProcessing
         return means.All(x => x >= 238) && means.Max() - means.Min() < 12;
     }
 
-    private static Rect? ContentBounds(Mat image)
+    private static Rect? ContentBounds(Mat image, bool removeScannerFrame = false)
     {
         using var gray = new Mat();
         using var ink = new Mat();
         using var points = new Mat();
         Cv2.CvtColor(image, gray, ColorConversionCodes.BGR2GRAY);
         Cv2.Threshold(gray, ink, 252, 255, ThresholdTypes.BinaryInv);
+        if (removeScannerFrame) RemoveScannerFrame(ink);
         Cv2.FindNonZero(ink, points);
         if (points.Empty() || Cv2.CountNonZero(ink) < 40) return null;
         var r = Cv2.BoundingRect(points);
@@ -139,6 +153,30 @@ internal static class ScannerImageProcessing
         int left = Math.Max(0, r.Left-padding), top = Math.Max(0, r.Top-padding);
         int right = Math.Min(image.Width, r.Right+padding), bottom = Math.Min(image.Height, r.Bottom+padding);
         return new Rect(left, top, right-left, bottom-top);
+    }
+
+    private static void RemoveScannerFrame(Mat ink)
+    {
+        int band = Math.Max(8, (int)(Math.Min(ink.Width, ink.Height) * .045));
+        if (ink.Width <= band * 2 || ink.Height <= band * 2) return;
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        int count = Cv2.ConnectedComponentsWithStats(ink, labels, stats, centroids);
+        using var core = new Mat(labels, new Rect(band, band, ink.Width-band*2, ink.Height-band*2));
+        using var mask = new Mat();
+        using var coreMask = new Mat();
+        for (int label = 1; label < count; label++)
+        {
+            int x=stats.At<int>(label,0), y=stats.At<int>(label,1);
+            int w=stats.At<int>(label,2), h=stats.At<int>(label,3);
+            bool peripheral = x < band || y < band || x+w > ink.Width-band || y+h > ink.Height-band;
+            if (!peripheral || (w < ink.Width * .80 && h < ink.Height * .80)) continue;
+            Cv2.InRange(core, new Scalar(label), new Scalar(label), coreMask);
+            if (Cv2.CountNonZero(coreMask) > 0) continue;
+            Cv2.InRange(labels, new Scalar(label), new Scalar(label), mask);
+            ink.SetTo(Scalar.Black, mask);
+        }
     }
 
     private static double TextAngle(Mat gray)
