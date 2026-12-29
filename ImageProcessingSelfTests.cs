@@ -7,6 +7,7 @@ internal static class ImageProcessingSelfTests
 {
     public static int Run()
     {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         var results = new List<object>();
         void Test(string name, Action action)
         {
@@ -93,6 +94,18 @@ internal static class ImageProcessingSelfTests
         {
             byte[] bytes={1,2,3,4};var result=ScannerImageProcessing.Process(bytes);
             Require(!result.Changed && result.Bytes.SequenceEqual(bytes),"Fallback inválido.");
+        });
+        Test("PDF de cupom preserva proporção recortada sem folha A4", () =>
+        {
+            using var image = new Mat(1200,400,MatType.CV_8UC3,Scalar.White);
+            Cv2.PutText(image,"CUPOM TESTE",new Point(30,100),HersheyFonts.HersheySimplex,.7,Scalar.Black,2);
+            byte[] pdf = ScanPdfDocument.Generate(Png(image));
+            string text = System.Text.Encoding.Latin1.GetString(pdf);
+            var box = System.Text.RegularExpressions.Regex.Match(text, @"/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]");
+            Require(box.Success,"Dimensões da página PDF não encontradas.");
+            double w=double.Parse(box.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture);
+            double h=double.Parse(box.Groups[2].Value,System.Globalization.CultureInfo.InvariantCulture);
+            Require(Math.Abs(w/h-1.0/3)<.002,"PDF adicionou margens ou mudou proporção do cupom.");
         });
         string path=Path.Combine(AppContext.BaseDirectory,"image-processing-self-test.json");
         File.WriteAllText(path,JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));

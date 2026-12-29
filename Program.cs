@@ -655,22 +655,7 @@ static byte[] CreatePdf(byte[] imageBytes)
 {
     Log($"CreatePdf iniciado | imagem={imageBytes.Length} bytes");
 
-    var doc = Document.Create(container =>
-    {
-        container.Page(page =>
-        {
-            page.Size(PageSizes.A4);
-            page.Margin(20);
-            page.Content().Image(imageBytes)
-                .WithCompressionQuality(ImageCompressionQuality.VeryHigh)
-                // A margem do A4 reduz a largura física da imagem no PDF.
-                // 400 evita diminuir um scan de 300 DPI nesse encaixe.
-                .WithRasterDpi(400)
-                .FitArea();
-        });
-    });
-
-    byte[] pdfBytes = doc.GeneratePdf();
+    byte[] pdfBytes = ScanPdfDocument.Generate(imageBytes);
 
     Log($"CreatePdf concluído | pdf={pdfBytes.Length} bytes");
 

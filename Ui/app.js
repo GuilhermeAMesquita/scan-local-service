@@ -76,6 +76,12 @@
     const wia = $('wia-pill');
     wia.textContent = data.wiaAvailable ? 'WIA disponível' : 'WIA indisponível';
     wia.className = `pill ${data.wiaAvailable ? 'good' : 'bad'}`;
+    const processing = scan.processing;
+    set('processing-result', !processing ? 'Aguardando digitalização.' :
+      processing.mode === 'original-fallback' ? 'O ajuste falhou. A imagem original foi mantida.' :
+      processing.changed ? `Ajuste aplicado: ${processing.width} × ${processing.height} px; alinhamento ${Number(processing.angle).toFixed(1)}°.` :
+      data.imageProcessing?.enabled === false ? 'Ajuste desativado. Imagem original mantida.' :
+      'Sem recorte seguro detectado. A imagem original foi mantida.');
     renderStartup(data.startup);
     processingEnabled = data.imageProcessing?.enabled !== false;
     set('processing-pill', processingEnabled ? 'Ativado' : 'Desativado');

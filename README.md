@@ -16,7 +16,7 @@ Em **Status**, clique em **Ativar inicialização automática** depois de coloca
 
 1. Saia da versão antiga pelo ícone da bandeja e descompacte o pacote novo, preservando a pasta `LatoFont` junto do `.exe`.
 2. Execute `ScanLocalService.exe` e abra `http://127.0.0.1:4545/ui/status`.
-3. Confirme a versão **1.0.11.0** e se o scanner aparece em **Dispositivos**. Em **Status**, teste ativar e desativar a inicialização automática.
+3. Confirme a versão **1.0.12.0** e se o scanner aparece em **Dispositivos**. Em **Status**, teste ativar e desativar a inicialização automática.
 4. Faça uma captura de teste pelo botão em **Dispositivos** ou pelo Regulariza Popular; confira a resolução e as dimensões em **Status**. Para um A4 a 300 DPI, a imagem deve ter aproximadamente 2480 × 3508 pixels. O tamanho exato varia pelo driver e pela área selecionada.
 5. Se a resolução ficar abaixo de 200 DPI ou houver falha, abra **Logs**, baixe o arquivo e verifique as mensagens de WIA e as dimensões capturadas.
 
@@ -39,9 +39,12 @@ Abra o painel local (dois cliques no ícone da bandeja) e use **Recortar e alinh
 
 1. Encerre o conector antigo pelo ícone da bandeja. Não execute as versões ao mesmo tempo.
 2. Extraia **toda** a pasta do ZIP, incluindo `LatoFont` e `LICENSES`, em uma pasta definitiva.
-3. Execute `ScanLocalService.exe` e confira a versão **1.0.11.0** e a opção de recorte no painel.
+3. Execute `ScanLocalService.exe` e confira a versão **1.0.12.0** e a opção de recorte no painel.
 4. Teste uma receita inteira, um cupom pequeno e um documento com assinatura perto da borda.
 5. Compare com o ajuste desativado. Confira todas as páginas, carimbos, assinaturas e códigos antes de usar no atendimento.
 6. Para iniciar com o Windows, ative/atualize a opção no painel depois de definir a pasta definitiva.
 
 Este executável é portátil e inclui o .NET necessário. A versão 1.0.11 com recorte deve ser identificada também pela opção no painel, pois já havia um pacote 1.0.11 anterior sem este recurso. Ainda precisa de validação em scanners físicos de modelos diferentes antes da distribuição geral.
+
+## Correção 1.0.12
+O PDF acompanha a proporção da imagem processada, sem recolocá-la em A4. O painel informa se houve ajuste, se a detecção preservou o original ou se ocorreu falha de processamento. Sem uma captura do scanner afetado, a causa da ausência de recorte nesse equipamento ainda não foi confirmada.
