@@ -70,7 +70,12 @@ internal static class ScannerImageProcessing
             // When paper and scanner lid are both white, preserve every visible
             // mark and trim only near-white outer margins, with generous padding.
             // Dark/ambiguous backgrounds fall back to the untouched original.
-            if (!WhiteBackground(gray)) return Original(bytes, width, height);
+            if (!WhiteBackground(gray))
+            {
+                using var edgeMask = new Mat();
+                Cv2.Threshold(gray, edgeMask, 252, 255, ThresholdTypes.BinaryInv);
+                if (!RemoveScannerFrame(edgeMask)) return Original(bytes, width, height);
+            }
             angle = TextAngle(gray);
             if (angle != 0)
             {
@@ -78,7 +83,7 @@ internal static class ScannerImageProcessing
                 Cv2.WarpAffine(original, working, rotation, size, InterpolationFlags.Linear,
                     BorderTypes.Constant, Scalar.White);
             }
-            crop = ContentBounds(working);
+            crop = ContentBounds(working, removeScannerFrame: true);
             mode = "margens-brancas";
         }
         if (crop is null) return Original(bytes, width, height);
@@ -155,10 +160,11 @@ internal static class ScannerImageProcessing
         return new Rect(left, top, right-left, bottom-top);
     }
 
-    private static void RemoveScannerFrame(Mat ink)
+    private static bool RemoveScannerFrame(Mat ink)
     {
         int band = Math.Max(8, (int)(Math.Min(ink.Width, ink.Height) * .045));
-        if (ink.Width <= band * 2 || ink.Height <= band * 2) return;
+        if (ink.Width <= band * 2 || ink.Height <= band * 2) return false;
+        bool removed = false;
         using var labels = new Mat();
         using var stats = new Mat();
         using var centroids = new Mat();
@@ -176,7 +182,9 @@ internal static class ScannerImageProcessing
             if (Cv2.CountNonZero(coreMask) > 0) continue;
             Cv2.InRange(labels, new Scalar(label), new Scalar(label), mask);
             ink.SetTo(Scalar.Black, mask);
+            removed = true;
         }
+        return removed;
     }
 
     private static double TextAngle(Mat gray)
