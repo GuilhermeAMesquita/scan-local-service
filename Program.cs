@@ -18,6 +18,12 @@ using QuestPDF.Infrastructure;
 using System.Drawing;
 using System.Windows.Forms;
 
+if (args.Contains("--self-test-image-processing"))
+{
+    Environment.ExitCode = ImageProcessingSelfTests.Run();
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 QuestPDF.Settings.License = LicenseType.Community;
@@ -139,6 +145,7 @@ app.MapPost("/scan/pdf", async (HttpContext ctx) =>
             return Results.BadRequest("Scan cancelado.");
         }
 
+        imageBytes = PrepareScannedImage(ctx, imageBytes);
         byte[] pdfBytes = CreatePdf(imageBytes);
 
         Log($"POST /scan/pdf | PDF gerado com sucesso | tamanho={pdfBytes.Length} bytes");
@@ -192,6 +199,7 @@ app.MapPost("/scan/png", async (HttpContext ctx) =>
             return Results.BadRequest("Scan cancelado.");
         }
 
+        imageBytes = PrepareScannedImage(ctx, imageBytes);
         Log($"POST /scan/png | PNG gerado com sucesso | tamanho={imageBytes.Length} bytes");
         ScannerDiagnostics.ScanSucceeded(imageBytes.Length);
 
@@ -631,6 +639,16 @@ static void LogCapturedImageDimensions(byte[] imageBytes)
     {
         Log($"Não foi possível medir a imagem capturada | motivo={ex.Message}");
     }
+}
+
+static byte[] PrepareScannedImage(HttpContext context, byte[] original)
+{
+    // Opt out is available without changing the existing app endpoints.
+    bool enabled = ScanProcessingSettings.Enabled && !string.Equals(context.Request.Query["autoProcess"], "false", StringComparison.OrdinalIgnoreCase);
+    var result = ScannerImageProcessing.Process(original, enabled);
+    ScannerDiagnostics.ProcessingMeasured(result);
+    Log($"Ajuste automático | modo={result.Mode} | alterou={result.Changed} | ângulo={result.Angle:F2} | original={result.OriginalWidth}x{result.OriginalHeight} | saída={result.Width}x{result.Height}");
+    return result.Bytes;
 }
 
 static byte[] CreatePdf(byte[] imageBytes)

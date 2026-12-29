@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="OpenCvSharp4.Windows.Slim" Version="4.14.0.20261127" />
     <PackageReference Include="QuestPDF" Version="2025.12.3" />
     <EmbeddedResource Include="Ui\index.html" LogicalName="Ui.index.html" />
     <EmbeddedResource Include="Ui\app.css" LogicalName="Ui.app.css" />

@@ -20,6 +20,7 @@ internal static class ScannerDiagnostics
     private static int? _lastHeight;
     private static int? _lastDpiX;
     private static int? _lastDpiY;
+    private static ProcessedScan? _lastProcessing;
 
     public static string LogPath => ResolvedLogPath;
 
@@ -113,6 +114,12 @@ internal static class ScannerDiagnostics
         }
     }
 
+    public static void ProcessingMeasured(ProcessedScan result)
+    {
+        // Keep diagnostic measurements only, never retain patient image bytes.
+        lock (Sync) _lastProcessing = result with { Bytes = Array.Empty<byte>() };
+    }
+
     public static object Snapshot()
     {
         lock (Sync)
@@ -137,6 +144,7 @@ internal static class ScannerDiagnostics
                 logPath = LogPath,
                 logBytes = log.Exists ? log.Length : 0,
                 startup = WindowsStartup.GetStatus(),
+                imageProcessing = new { enabled = ScanProcessingSettings.Enabled },
                 scan = new
                 {
                     requested = Interlocked.Read(ref _requested),
@@ -152,6 +160,11 @@ internal static class ScannerDiagnostics
                     lastHeight = _lastHeight,
                     lastDpiX = _lastDpiX,
                     lastDpiY = _lastDpiY,
+                    processing = _lastProcessing is null ? null : new {
+                        changed = _lastProcessing.Changed, mode = _lastProcessing.Mode,
+                        angle = _lastProcessing.Angle, width = _lastProcessing.Width,
+                        height = _lastProcessing.Height
+                    },
                     requestedDpi = 300,
                     fallbackDpi = 200
                 }

@@ -1,10 +1,12 @@
 name: Build Windows scanner connector
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
       - fix/scan-quality-300dpi-20261026
+      - codex/scanner-1-0-11-autocrop
   pull_request:
 
 jobs:
@@ -19,6 +21,12 @@ jobs:
         run: dotnet build ScanLocalService.sln --configuration Release
       - name: Publish self-contained executable
         run: dotnet publish ScanLocalService.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output publish_single
+      - name: Test image processing in the published Windows executable
+        shell: pwsh
+        run: |
+          $test = Start-Process -FilePath "$PWD\publish_single\ScanLocalService.exe" -ArgumentList '--self-test-image-processing' -Wait -PassThru
+          Get-Content "$PWD\publish_single\image-processing-self-test.json"
+          if ($test.ExitCode -ne 0) { throw 'Falha nos testes de recorte/alinhamento.' }
       - name: Smoke test local HTTP service
         shell: pwsh
         run: |
@@ -38,6 +46,17 @@ jobs:
             if (-not $ready) { throw 'O conector não respondeu em /health.' }
             $status = Invoke-RestMethod -Uri 'http://127.0.0.1:4545/api/dashboard/status'
             if ($status.version -ne '1.0.11.0') { throw 'Status do painel incorreto.' }
+            $processingUrl = 'http://127.0.0.1:4545/api/dashboard/image-processing'
+            try {
+              Invoke-RestMethod -Uri $processingUrl -Method Post -ContentType 'application/json' -Body '{"enabled":false}' -ErrorAction Stop | Out-Null
+              throw 'Endpoint de recorte aceitou alteracao sem cabecalho.'
+            } catch {
+              if ($_.Exception.Response.StatusCode -ne 403) { throw }
+            }
+            $processing = Invoke-RestMethod -Uri $processingUrl -Method Post -ContentType 'application/json' -Headers @{'X-Scanner-Dashboard'='1'} -Body '{"enabled":false}'
+            if ($processing.enabled) { throw 'Nao desativou recorte.' }
+            $processing = Invoke-RestMethod -Uri $processingUrl -Method Post -ContentType 'application/json' -Headers @{'X-Scanner-Dashboard'='1'} -Body '{"enabled":true}'
+            if (-not $processing.enabled) { throw 'Nao ativou recorte.' }
             if ($status.startup.configured) { throw 'Inicialização automática inesperadamente ativada.' }
             $startupUrl = 'http://127.0.0.1:4545/api/dashboard/startup'
             try {
@@ -78,3 +97,13 @@ jobs:
           path: |
             publish_single/ScanLocalService.exe
             publish_single/LatoFont/**
+            README.md
+            LICENSES/**
+            publish_single/image-processing-self-test.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scanner-image-processing-test-results
+          path: publish_single/image-processing-self-test.json
+          if-no-files-found: ignore

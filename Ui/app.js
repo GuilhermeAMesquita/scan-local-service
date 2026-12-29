@@ -14,6 +14,7 @@
   let allLogs = [];
   let busy = false;
   let startupState = null;
+  let processingEnabled = true;
 
   $('page-title').textContent = pages[page][0];
   $('page-description').textContent = pages[page][1];
@@ -76,6 +77,10 @@
     wia.textContent = data.wiaAvailable ? 'WIA disponível' : 'WIA indisponível';
     wia.className = `pill ${data.wiaAvailable ? 'good' : 'bad'}`;
     renderStartup(data.startup);
+    processingEnabled = data.imageProcessing?.enabled !== false;
+    set('processing-pill', processingEnabled ? 'Ativado' : 'Desativado');
+    set('processing-toggle', processingEnabled ? 'Desativar ajuste automático' : 'Ativar ajuste automático');
+    $('processing-toggle').disabled = false;
   }
 
   function renderStartup(startup) {
@@ -103,6 +108,20 @@
     toggle.textContent = startup.configured ? 'Desativar inicialização automática' : 'Ativar inicialização automática';
     repair.hidden = !startup.configured || current;
   }
+
+  $('processing-toggle').addEventListener('click', async () => {
+    $('processing-toggle').disabled = true;
+    try {
+      const response = await fetch('/api/dashboard/image-processing', {
+        method: 'POST', headers: { 'Content-Type':'application/json', 'X-Scanner-Dashboard':'1' },
+        body: JSON.stringify({ enabled: !processingEnabled })
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      set('processing-feedback', 'Configuração salva. Vale para as próximas digitalizações.');
+      await load();
+    } catch (error) { set('processing-feedback', `Falha ao salvar: ${error.message}`); }
+    finally { $('processing-toggle').disabled = false; }
+  });
 
   async function updateStartup(enabled) {
     const toggle = $('startup-toggle');

@@ -21,3 +21,27 @@ Em **Status**, clique em **Ativar inicialização automática** depois de coloca
 5. Se a resolução ficar abaixo de 200 DPI ou houver falha, abra **Logs**, baixe o arquivo e verifique as mensagens de WIA e as dimensões capturadas.
 
 O build automatizado em Windows compila o conector, inicia o `.exe`, confirma `/health` e as três páginas do painel, e publica um pacote `win-x64`. O teste com um scanner físico deve ser feito antes da distribuição geral.
+
+## Recorte e alinhamento automático — pacote de teste 1.0.11
+
+- O conector mantém o WIA, os dispositivos e as chamadas atuais do aplicativo.
+- Depois da captura, o OpenCV trata a imagem localmente antes de gerar PDF/PNG.
+- Detecta bordas claras sobre fundo escuro e remove margens brancas vazias.
+- Corrige pequenas inclinações quando há evidência suficiente. Não gira automaticamente em 90 graus.
+- Preserva documentos separados que sejam detectados na mesma captura.
+- Usa PNG sem perdas, sem binarizar/apagar assinaturas, sem ampliar para fingir maior resolução e sem enviar a imagem a outro serviço.
+- Acrescenta margem de segurança ao redor da área detectada. Marcas muito claras, fundo irregular ou bordas pouco visíveis ainda precisam ser conferidos pelo operador.
+- Em imagens em branco, falhas da biblioteca ou análise inconclusiva, devolve a captura original. Não descarta páginas em branco automaticamente.
+
+Abra o painel local (dois cliques no ícone da bandeja) e use **Recortar e alinhar automaticamente** para ativar/desativar. A preferência é salva somente neste usuário do Windows e vale para as próximas capturas. Para integração/testes, `/scan/pdf?autoProcess=false` e `/scan/png?autoProcess=false` desativam o tratamento naquela requisição.
+
+### Como testar este pacote
+
+1. Encerre o conector antigo pelo ícone da bandeja. Não execute as versões ao mesmo tempo.
+2. Extraia **toda** a pasta do ZIP, incluindo `LatoFont` e `LICENSES`, em uma pasta definitiva.
+3. Execute `ScanLocalService.exe` e confira a versão **1.0.11.0** e a opção de recorte no painel.
+4. Teste uma receita inteira, um cupom pequeno e um documento com assinatura perto da borda.
+5. Compare com o ajuste desativado. Confira todas as páginas, carimbos, assinaturas e códigos antes de usar no atendimento.
+6. Para iniciar com o Windows, ative/atualize a opção no painel depois de definir a pasta definitiva.
+
+Este executável é portátil e inclui o .NET necessário. A versão 1.0.11 com recorte deve ser identificada também pela opção no painel, pois já havia um pacote 1.0.11 anterior sem este recurso. Ainda precisa de validação em scanners físicos de modelos diferentes antes da distribuição geral.

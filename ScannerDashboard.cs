@@ -59,6 +59,13 @@ internal static class ScannerDashboard
                 return Results.Problem("Não foi possível alterar a inicialização automática do Windows.", statusCode: 500);
             }
         });
+        app.MapPost("/api/dashboard/image-processing", (HttpContext context, ProcessingRequest request) =>
+        {
+            if (context.Request.Headers["X-Scanner-Dashboard"] != "1")
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            try { return Results.Ok(ScanProcessingSettings.SetEnabled(request.Enabled)); }
+            catch { return Results.Problem("Não foi possível salvar a opção de recorte.", statusCode: 500); }
+        });
         app.MapGet("/api/dashboard/logs", (int? lines) =>
         {
             int count = Math.Clamp(lines ?? 250, 1, 1000);
@@ -218,3 +225,5 @@ internal static class ScannerDashboard
 }
 
 internal sealed record StartupRequest(bool Enabled);
+
+internal sealed record ProcessingRequest(bool Enabled);
