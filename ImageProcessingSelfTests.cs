@@ -132,9 +132,50 @@ internal static class ImageProcessingSelfTests
             double h=double.Parse(box.Groups[2].Value,System.Globalization.CultureInfo.InvariantCulture);
             Require(Math.Abs(w/h-1.0/3)<.002,"PDF adicionou margens ou mudou proporção do cupom.");
         });
+        Test("Documento claro em mesa clara texturizada usa contorno interno", () =>
+        {
+            using var image=PaleBed();
+            var result=ScannerImageProcessing.Process(Png(image));
+            Require(result.Mode=="contorno-interno-do-documento" && result.Width<600 && result.Height<1100,"Mesa clara foi confundida com documento.");
+            using var output=Cv2.ImDecode(result.Bytes,ImreadModes.Color);
+            Require(ColorCount(output,true)>=ColorCount(image,true)*.95,"Contorno cortou marca do documento.");
+        });
+        Test("Texto fora de uma tabela impede recorte pelo contorno interno", () =>
+        {
+            using var image=PaleBed();
+            Cv2.PutText(image,"ASSINATURA FORA",new Point(650,1190),HersheyFonts.HersheySimplex,.8,Scalar.Black,2);
+            var result=ScannerImageProcessing.Process(Png(image));
+            Require(result.Mode!="contorno-interno-do-documento","Texto fora do contorno foi ignorado.");
+        });
+        Test("Dois documentos claros separados são mantidos", () =>
+        {
+            using var image=PaleBed();
+            Cv2.Rectangle(image,new Rect(720,300,210,450),new Scalar(245,245,245),-1);
+            Cv2.Rectangle(image,new Rect(720,300,210,450),new Scalar(90,70,70),3);
+            Cv2.Circle(image,new Point(820,500),35,new Scalar(0,0,255),-1);
+            var result=ScannerImageProcessing.Process(Png(image));
+            using var output=Cv2.ImDecode(result.Bytes,ImreadModes.Color);
+            Require(ColorCount(output,false)>=ColorCount(image,false)*.95,"Segundo documento claro foi eliminado.");
+            Require(ColorCount(output,true)>=ColorCount(image,true)*.95,"Primeiro documento claro foi eliminado.");
+        });
         string path=Path.Combine(AppContext.BaseDirectory,"image-processing-self-test.json");
         File.WriteAllText(path,JsonSerializer.Serialize(results,new JsonSerializerOptions{WriteIndented=true}));
         return results.Any(r=>JsonSerializer.Serialize(r).Contains("\"passed\":false"))?1:0;
+    }
+    private static Mat PaleBed()
+    {
+        var image=new Mat(1400,1100,MatType.CV_8UC3);
+        for(int y=0;y<1400;y++)
+        {
+            int shade=230+(int)(18.0*y/1400);
+            Cv2.Line(image,new Point(0,y),new Point(1099,y),new Scalar(shade,shade+2,Math.Min(255,shade+5)));
+        }
+        Cv2.Rectangle(image,new Rect(8,8,1084,1384),new Scalar(40,40,40),8);
+        Cv2.Rectangle(image,new Rect(320,200,280,850),new Scalar(245,245,245),-1);
+        Cv2.Rectangle(image,new Rect(320,200,280,850),new Scalar(90,70,70),3);
+        for(int i=0;i<9;i++) Cv2.PutText(image,"TESTE",new Point(350,270+i*70),HersheyFonts.HersheySimplex,.7,Scalar.Black,2);
+        Cv2.Line(image,new Point(350,970),new Point(560,970),new Scalar(255,0,0),3);
+        return image;
     }
     private static Mat WhiteScan()
     {

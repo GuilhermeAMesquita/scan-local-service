@@ -32,6 +32,12 @@ internal static class ScannerImageProcessing
         using var gray = new Mat();
         Cv2.CvtColor(small, gray, ColorConversionCodes.BGR2GRAY);
         var pages = DetectPages(gray);
+        bool outlined = false;
+        if(pages.Count==0 || (pages.Count==1 && pages[0].Size.Width*pages[0].Size.Height>gray.Width*gray.Height*.80))
+        {
+            var innerPages=DetectOutlinedPages(gray);
+            if(innerPages.Count>0) { pages=innerPages; outlined=true; }
+        }
         double angle = 0;
         string mode;
         Rect? crop;
@@ -50,7 +56,7 @@ internal static class ScannerImageProcessing
             var points = pages.SelectMany(p => p.Points()).Select(p => Transform(
                 new Point2f((float)(p.X / scale), (float)(p.Y / scale)), rotation)).ToArray();
             crop = PaddedBounds(points, working.Width, working.Height, Math.Max(16, Math.Min(width, height) * .018));
-            mode = "bordas-do-documento";
+            mode = outlined ? "contorno-interno-do-documento" : "bordas-do-documento";
             // A near-full-frame rectangle can be the scanner bed, not the paper.
             // Look for content after discarding only long edge-confined frame
             // components. Never discard a second document or isolated edge mark.
@@ -129,6 +135,79 @@ internal static class ScannerImageProcessing
             // Printed tables/QR frames on white paper are not paper boundaries.
             if (pageMean < 150 || pageMean - outsideMean < 22) continue;
             pages.Add(rect);
+        }
+        return pages;
+    }
+
+    private static List<RotatedRect> DetectOutlinedPages(Mat gray)
+    {
+        using var blur = new Mat(); using var edges = new Mat();
+        Cv2.GaussianBlur(gray, blur, new Size(5,5), 0);
+        Cv2.Canny(blur, edges, 35, 100);
+        using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(5,5));
+        Cv2.MorphologyEx(edges, edges, MorphTypes.Close, kernel);
+        Cv2.FindContours(edges, out Point[][] contours, out _, RetrievalModes.List, ContourApproximationModes.ApproxSimple);
+        using var inverse = new Mat(); using var distance = new Mat();
+        Cv2.BitwiseNot(edges, inverse);
+        Cv2.DistanceTransform(inverse, distance, DistanceTypes.L2, DistanceTransformMasks.Mask3);
+        var candidates = new List<RotatedRect>();
+        foreach (var contour in contours)
+        {
+            var hull = Cv2.ConvexHull(contour);
+            double area = Cv2.ContourArea(hull);
+            if (area < gray.Width*gray.Height*.01 || area > gray.Width*gray.Height*.80) continue;
+            var polygon = Cv2.ApproxPolyDP(hull, Cv2.ArcLength(hull,true)*.018,true);
+            if (polygon.Length != 4 || !Cv2.IsContourConvex(polygon)) continue;
+            var rect = Cv2.MinAreaRect(polygon);
+            if (Math.Min(rect.Size.Width,rect.Size.Height)<40 || area/(rect.Size.Width*rect.Size.Height)<.85) continue;
+            var corners = rect.Points(); var support = new List<double>();
+            for(int side=0;side<4;side++)
+            {
+                var a=corners[side]; var b=corners[(side+1)%4]; int hits=0;
+                for(int i=0;i<100;i++)
+                {
+                    double t=i/99.0;
+                    int x=Math.Clamp((int)Math.Round(a.X*(1-t)+b.X*t),0,gray.Width-1);
+                    int y=Math.Clamp((int)Math.Round(a.Y*(1-t)+b.Y*t),0,gray.Height-1);
+                    if(distance.At<float>(y,x)<4) hits++;
+                }
+                support.Add(hits/100.0);
+            }
+            if(support.Count(s=>s>=.65)<3 || support.Min()<.25) continue;
+            candidates.Add(rect);
+        }
+        // Prefer containing rectangles; keep all separate documents together.
+        var pages = new List<RotatedRect>();
+        foreach(var rect in candidates.OrderByDescending(r=>r.Size.Width*r.Size.Height))
+        {
+            if(pages.Any(outer=>rect.Points().All(p=>Cv2.PointPolygonTest(outer.Points(),p,true)>=-8))) continue;
+            pages.Add(rect);
+        }
+        if(pages.Count==0) return pages;
+        using var included = new Mat(gray.Size(),MatType.CV_8UC1,Scalar.Black);
+        foreach(var page in pages) Cv2.FillConvexPoly(included,page.Points().Select(p=>new Point((int)p.X,(int)p.Y)).ToArray(),Scalar.White);
+        using var padding = Cv2.GetStructuringElement(MorphShapes.Rect,new Size(17,17));
+        Cv2.Dilate(included,included,padding);
+        using var outside = new Mat(); Cv2.BitwiseNot(included,outside);
+        int band=Math.Max(2,(int)(Math.Min(gray.Width,gray.Height)*.045));
+        using(var top=new Mat(outside,new Rect(0,0,gray.Width,band))) top.SetTo(Scalar.Black);
+        using(var bottom=new Mat(outside,new Rect(0,gray.Height-band,gray.Width,band))) bottom.SetTo(Scalar.Black);
+        using(var left=new Mat(outside,new Rect(0,0,band,gray.Height))) left.SetTo(Scalar.Black);
+        using(var right=new Mat(outside,new Rect(gray.Width-band,0,band,gray.Height))) right.SetTo(Scalar.Black);
+        // Flat white backgrounds already use the faint-mark-preserving path.
+        if(Cv2.CountNonZero(outside)<100 || Cv2.Mean(gray,outside).Val0>250) return new();
+        using var ink=new Mat(); Cv2.Threshold(gray,ink,190,255,ThresholdTypes.BinaryInv);
+        Cv2.BitwiseAnd(ink,outside,ink);
+        using var grouped=new Mat();
+        using var grouping=Cv2.GetStructuringElement(MorphShapes.Rect,new Size(9,5));
+        Cv2.Dilate(ink,grouped,grouping);
+        Cv2.FindContours(grouped,out Point[][] groups,out _,RetrievalModes.External,ContourApproximationModes.ApproxSimple);
+        foreach(var group in groups)
+        {
+            var bounds=Cv2.BoundingRect(group);
+            if(bounds.Width<32 && bounds.Height<32) continue;
+            using var region=new Mat(ink,bounds);
+            if(Cv2.CountNonZero(region)>=24) return new(); // Unexplained text/signature/other document outside: keep original route.
         }
         return pages;
     }
